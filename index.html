@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SmolLM2-135M — 85MB LLM in Your Browser</title>
+    <title>SmolLM2-135M — 85MB LLM in your Browser</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, system-ui, sans-serif; max-width: 720px; margin: 0 auto; padding: 2rem; background: #0a0a0a; color: #e0e0e0; }
@@ -26,17 +26,18 @@
 </head>
 <body>
     <h1>SmolLM2-135M Distilled</h1>
-    <p class="subtitle">85MB LLM running entirely in your browser via WASM. Distilled from SmolLM2-1.7B.</p>
-    <div id="status">Loading wllama...</div>
+    <p class="subtitle">85MB LLM running entirely in your browser. Distilled from SmolLM2-1.7B.</p>
+    <div id="status">Initializing...</div>
     <div id="chat"></div>
     <div class="input-row">
         <input type="text" id="prompt" placeholder="Type a message..." disabled />
-        <button id="send" onclick="generate()" disabled>Send</button>
+        <button id="send" disabled>Send</button>
     </div>
     <div class="stats" id="stats"></div>
+    <p class="subtitle">Don't expect an accurate of coherent chatbot!<br /><br />This isn't a useable LLM, but rather, an experiment in (attempted) b1.58 quantization and distillation of an already incredibly small model. Unsurprisingly, there is not much redundancy to work with when starting from a 135M model. But at ~85MB and ~40 tokens per second via WASM in the browser, it's an incredibly small and efficient proof-of-concept.</p>
 
     <script type="module">
-        import { Wllama } from 'https://esm.sh/@nicepkg/wllama@2.2.1';
+        import { Wllama } from './wllama.js';
 
         const GGUF_URL = 'https://huggingface.co/tbrrss/SmolLM2-135M-Distilled-Q4/resolve/main/smollm2-135m-distilled-q4.gguf';
 
@@ -48,39 +49,30 @@
 
         let wllama;
 
-        function appendChat(role, text) {
-            const span = document.createElement('span');
-            span.className = role === 'user' ? 'user-msg' : 'bot-msg';
-            span.textContent = (role === 'user' ? '\nYou: ' : '\nBot: ') + text;
-            chatEl.appendChild(span);
-            chatEl.scrollTop = chatEl.scrollHeight;
-        }
-
         async function init() {
             try {
-                statusEl.textContent = 'Initializing WASM runtime...';
+                statusEl.textContent = 'Loading WASM runtime...';
 
                 wllama = new Wllama({
-                    'single-thread/wllama.wasm': 'https://esm.sh/@nicepkg/wllama@2.2.1/esm/single-thread/wllama.wasm',
-                    'multi-thread/wllama.wasm': 'https://esm.sh/@nicepkg/wllama@2.2.1/esm/multi-thread/wllama.wasm',
+                    'single-thread/wllama.wasm': './wllama-single.wasm',
+                    'multi-thread/wllama.wasm': './wllama-multi.wasm',
                 });
 
-                statusEl.textContent = 'Downloading model (85MB)... This is a one-time download.';
+                statusEl.textContent = 'Downloading model (85MB)...';
 
                 await wllama.loadModelFromUrl(GGUF_URL, {
                     n_ctx: 1024,
                     progressCallback: ({ loaded, total }) => {
                         const pct = total ? Math.round((loaded / total) * 100) : 0;
-                        statusEl.textContent = `Downloading model... ${pct}% (${(loaded / 1e6).toFixed(1)}MB / ${(total / 1e6).toFixed(1)}MB)`;
+                        statusEl.textContent = `Downloading model... ${pct}% (${(loaded / 1e6).toFixed(1)}MB)`;
                     }
                 });
 
-                statusEl.textContent = 'Ready! Model loaded in browser.';
+                statusEl.textContent = 'Ready!';
                 statusEl.style.color = '#9ece6a';
                 promptEl.disabled = false;
                 sendBtn.disabled = false;
                 promptEl.focus();
-
             } catch (e) {
                 statusEl.textContent = 'Error: ' + e.message;
                 statusEl.style.color = '#f7768e';
@@ -88,7 +80,7 @@
             }
         }
 
-        window.generate = async function() {
+        async function generate() {
             const text = promptEl.value.trim();
             if (!text || !wllama) return;
 
@@ -96,10 +88,12 @@
             promptEl.disabled = true;
             sendBtn.disabled = true;
 
-            appendChat('user', text);
+            const userSpan = document.createElement('span');
+            userSpan.className = 'user-msg';
+            userSpan.textContent = '\nYou: ' + text;
+            chatEl.appendChild(userSpan);
 
             const formatted = `<|im_start|>user\n${text}<|im_end|>\n<|im_start|>assistant\n`;
-
             const botSpan = document.createElement('span');
             botSpan.className = 'bot-msg';
             botSpan.textContent = '\nBot: ';
@@ -120,14 +114,14 @@
 
             const elapsed = (performance.now() - start) / 1000;
             statsEl.textContent = `${tokens} tokens in ${elapsed.toFixed(1)}s (${(tokens / elapsed).toFixed(1)} tok/s)`;
-
             promptEl.disabled = false;
             sendBtn.disabled = false;
             promptEl.focus();
-        };
+        }
 
+        sendBtn.addEventListener('click', generate);
         promptEl.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !promptEl.disabled) window.generate();
+            if (e.key === 'Enter' && !promptEl.disabled) generate();
         });
 
         init();
